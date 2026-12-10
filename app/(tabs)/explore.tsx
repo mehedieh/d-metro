@@ -5,12 +5,12 @@ import { Linking, ScrollView, TextInput, View } from 'react-native';
 import { useApp } from '@/state/app';
 import { useNetwork } from '@/state/dataset';
 import { useCurrentLocation } from '@/services/location';
-import { providers } from '@/services/geo-providers';
+import { placesAround } from '@/services/geo-providers';
 import { radius, spacing } from '@/theme/tokens';
 import { distanceLabel, filterPlaces, minutesLabel, PLACE_CATEGORIES, type Place, type PlaceCategory, type PlaceSort } from '@/core';
 import { Screen, Sheet } from '@/ui/layout';
 import { StationPickerField } from '@/ui/metro';
-import { Button, Card, Chip, Divider, EmptyState, Icon, Notice, Row, Segmented, Skeleton, Text, type IconName } from '@/ui/primitives';
+import { Button, Card, Chip, Divider, EmptyState, Icon, InfoBadge, Notice, Row, Segmented, Skeleton, Text, type IconName } from '@/ui/primitives';
 
 const CAT_ICON: Record<PlaceCategory | 'all', IconName> = {
   all: 'apps-outline',
@@ -46,12 +46,12 @@ export default function ExploreScreen() {
   const station = stationId ? net.byId.get(stationId) : undefined;
   const query = useQuery({
     queryKey: ['places', stationId, radiusM],
-    queryFn: () => providers.places.around(station!, radiusM),
+    queryFn: () => placesAround(station!.id, station!, radiusM),
     enabled: !!station,
     staleTime: 60 * 60 * 1000,
   });
   const list = useMemo(
-    () => filterPlaces(query.data ?? [], { categories: category === 'all' ? undefined : [category], query: filter, sort }),
+    () => filterPlaces(query.data?.places ?? [], { categories: category === 'all' ? undefined : [category], query: filter, sort }),
     [query.data, category, filter, sort],
   );
   const landmarks = net.dataset.landmarks.items.filter((l) => l.stationId === stationId && (category === 'all' || l.category === category));
@@ -127,9 +127,14 @@ export default function ExploreScreen() {
           )}
         </View>
       </Card>
-      <Text variant="micro" tone="faint" style={{ marginTop: spacing.sm }}>
-        {t('explore.osmAttribution')} · {t('common.estimated')}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm, flexWrap: 'wrap' }}>
+        {query.data && query.data.source !== 'live' ? (
+          <InfoBadge state="cached" label={query.data.source === 'bundled' ? t('explore.sourceBundled') : t('explore.sourceCache')} />
+        ) : null}
+        <Text variant="micro" tone="faint">
+          {t('explore.osmAttribution')} · {t('common.estimated')}
+        </Text>
+      </View>
 
       <Sheet visible={!!selected} onClose={() => setSelected(null)} title={selected ? (lang === 'bn' && selected.nameBn ? selected.nameBn : selected.name) : ''}>
         {selected && station ? (
@@ -155,7 +160,7 @@ export default function ExploreScreen() {
               label={t('common.navigate')}
               icon="walk-outline"
               variant="secondary"
-              onPress={() => Linking.openURL(`https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=${station.lat},${station.lon};${selected.lat},${selected.lon}`)}
+              onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&origin=${station.lat},${station.lon}&destination=${selected.lat},${selected.lon}&travelmode=walking`)}
             />
           </View>
         ) : null}

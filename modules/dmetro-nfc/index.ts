@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 
-export type NfcStatus = 'ready' | 'disabled' | 'unsupported';
+/** 'not-in-build': the native reader is missing from this APK (a build problem, not the phone). */
+export type NfcStatus = 'ready' | 'disabled' | 'unsupported' | 'not-in-build';
 
 export interface CardReadEvent {
   idm: string;
@@ -32,7 +33,7 @@ const native = requireOptionalNativeModule<DMetroNfcNative>('DMetroNfc');
 export const DMetroNfc = {
   isAvailable: native != null,
   getStatus(): NfcStatus {
-    return native ? native.getStatus() : 'unsupported';
+    return native ? native.getStatus() : 'not-in-build';
   },
   startScan(): boolean {
     return native ? native.startScan() : false;

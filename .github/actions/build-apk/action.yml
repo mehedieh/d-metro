@@ -89,6 +89,10 @@ runs:
         npm test
         npm run typecheck
 
+    - name: Bundle nearby places from OpenStreetMap (best effort)
+      shell: bash
+      run: npm run fetch:places || echo "::warning::Could not refresh bundled places; using the committed data/places.json."
+
     - name: Generate native Android project
       shell: bash
       env:
@@ -174,6 +178,13 @@ runs:
         SIZE=$(stat -c%s "$APK")
         if [ "$SIZE" -lt 1000000 ]; then echo "::error::APK is suspiciously small ($SIZE bytes)"; exit 1; fi
         unzip -tq "$APK" > /dev/null || { echo "::error::APK is not a valid zip archive"; exit 1; }
+        # The NFC card reader is a local native module; make sure it was compiled into the APK.
+        # grep -c reads the whole stream, so pipefail cannot trip on SIGPIPE.
+        NFC_HITS=$(unzip -p "$APK" 'classes*.dex' | grep -ac 'expo/modules/dmetronfc/DMetroNfcModule' || true)
+        if [ "${NFC_HITS:-0}" -eq 0 ]; then
+          echo "::error::The NFC card reader (modules/dmetro-nfc) is missing from the APK. Check that modules/dmetro-nfc/android/ is committed."; exit 1
+        fi
+        echo "NFC card reader module present in APK."
         BADGING=$("$BT/aapt2" dump badging "$APK")
         PKG=$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
         VCODE=$(echo "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")

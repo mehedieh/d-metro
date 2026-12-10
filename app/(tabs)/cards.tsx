@@ -155,7 +155,9 @@ export default function CardsScreen() {
   return (
     <Screen title={t('cards.title')} right={<Button compact variant="secondary" icon="wallet-outline" label={t('home.recharge')} onPress={() => router.push('/recharge')} />}>
       <Card>
-        {nfc === 'unsupported' ? (
+        {nfc === 'not-in-build' ? (
+          <Notice tone="warning">{t('cards.nfcNotInBuild')}</Notice>
+        ) : nfc === 'unsupported' ? (
           <Notice tone="warning">{t('cards.nfcUnsupported')}</Notice>
         ) : nfc === 'disabled' ? (
           <>

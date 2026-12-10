@@ -37,7 +37,8 @@
 | Server state | TanStack Query | Caching, retries, background refresh for alerts/places/geocoding. |
 | Client state | Zustand + AsyncStorage persist | Tiny, typed, survives restarts. |
 | Animation | React Native `Animated` (native driver) | Reanimated 4 needs the worklets plugin and adds build risk; current motion (sheets, skeletons, press states) doesn't need it. Swap in later if gesture-driven sheets are added. |
-| Maps | MapLibre GL JS in a WebView + OpenFreeMap vector tiles | No API key, no native map SDK (smaller APK, fewer build failures), OSM data. Provider configured in `services/config.ts`. |
+| Maps | MapLibre GL JS in a WebView: Standard (OpenFreeMap), 3D buildings (OpenFreeMap Liberty, tilted), 3D Satellite (Esri World Imagery + OSM building extrusions) | No API key or billing account, no native map SDK. "Open in Google Maps" hands off to Google for Street View / Google 3D. Apple Maps isn't available on Android. Swapping to the Google Maps SDK needs an API key (see below). |
+| Offline places | `data/places.json`, refreshed from Overpass in CI before each build | Explore works offline and when public Overpass servers are overloaded. |
 | Geocoding | Photon (komoot) | OSM-based, allows type-ahead, Dhaka bounding box. |
 | Walking routes | OSRM foot profile (FOSSGIS server) | Real street routing; falls back to a labelled straight-line × 1.35 estimate. |
 | Places | Overpass API (two mirrors) | Live OSM POIs, 7-day device cache. |

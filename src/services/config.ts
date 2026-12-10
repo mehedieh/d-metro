@@ -6,11 +6,23 @@ export const config = {
   supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
   /** Identifies D-Metro to OpenStreetMap community services, as their usage policies require. */
   userAgent: 'D-Metro/1.0 (+https://github.com/mehedieh)',
-  overpassEndpoints: ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'],
+  overpassEndpoints: [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  ],
   photonEndpoint: 'https://photon.komoot.io/api/',
   osrmFootEndpoint: 'https://routing.openstreetmap.de/routed-foot/route/v1/foot/',
   /** OpenFreeMap vector tiles: free, no API key, OSM-based. Swap here to change provider. */
   mapStyle: 'https://tiles.openfreemap.org/styles/positron',
+  /** Has 3D building extrusions (OpenMapTiles render_height). */
+  mapStyle3d: 'https://tiles.openfreemap.org/styles/liberty',
+  /** Vector tiles used to draw 3D buildings over satellite imagery. */
+  vectorTiles: 'https://tiles.openfreemap.org/planet',
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  /** Satellite imagery. Esri World Imagery requires attribution; review Esri's terms before commercial use. */
+  satelliteTiles: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  satelliteAttribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
   mapLibreJs: 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js',
   mapLibreCss: 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css',
   /** Dhaka bounding box: west, south, east, north. */

@@ -92,7 +92,8 @@ See [RELEASING.md](RELEASING.md) for version rules.
 | `Release signing secrets are not configured` | Add the four secrets above. |
 | `versionName … != …` in *Verify APK* | The tag and computed version differ; make sure the tag is `vX.Y.Z`. |
 | `Universal APK is missing armeabi-v7a` | `reactNativeArchitectures` was overridden; check the workflow input. |
-| APK installs but card reading says *not supported* | The phone lacks NFC-F (FeliCa). See [NFC.md](NFC.md). |
+| Card screen says *not included in this version* | The native module wasn't compiled in. `modules/dmetro-nfc/android/` must be committed (the root `.gitignore` only ignores `/android/`). The *Verify APK* step now fails the build if the module is missing. |
+| APK installs but card reading says *not supported* | The phone has no NFC hardware. See [NFC.md](NFC.md). |
 | “App not installed” when updating | The new APK is signed with a different key (debug vs release) — uninstall first. |
 
 Logs for each step are expandable in the run; Gradle runs with `--stacktrace`.

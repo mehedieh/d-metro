@@ -1,13 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useApp } from '@/state/app';
 import { useNetwork } from '@/state/dataset';
 import { useStore } from '@/state/store';
 import { useCurrentLocation } from '@/services/location';
 import { spacing } from '@/theme/tokens';
 import { distanceLabel, estimateWalk, minutesLabel, type Station } from '@/core';
-import { CityMap } from '@/ui/city-map';
+import { CityMap, type MapMode } from '@/ui/city-map';
 import { Screen, Sheet, useOnline } from '@/ui/layout';
 import { LineSchematic, StationCode } from '@/ui/metro';
 import { Button, Card, Notice, Segmented, Text } from '@/ui/primitives';
@@ -20,6 +20,7 @@ export default function MapScreen() {
   const online = useOnline();
   const [mode, setMode] = useState<Mode>('line');
   const [selected, setSelected] = useState<Station | null>(null);
+  const [mapMode, setMapMode] = useState<MapMode>('3d');
   const { position } = useCurrentLocation({ auto: true });
   const fareFrom = useStore((s) => s.fareFrom);
   const fareTo = useStore((s) => s.fareTo);
@@ -45,7 +46,19 @@ export default function MapScreen() {
       ) : (
         <View style={{ gap: spacing.sm }}>
           {!online ? <Notice tone="warning">{t('map.mapNeedsInternet')}</Notice> : null}
-          <CityMap user={position} onPressStation={(id) => setSelected(net.byId.get(id) ?? null)} height={520} />
+          <Segmented<MapMode>
+            value={mapMode}
+            onChange={setMapMode}
+            options={[
+              { value: 'standard', label: t('map.standard') },
+              { value: '3d', label: t('map.threeD') },
+              { value: 'satellite', label: t('map.satellite') },
+            ]}
+          />
+          <CityMap key={mapMode} mode={mapMode} user={position} onPressStation={(id) => setSelected(net.byId.get(id) ?? null)} height={540} />
+          <Text variant="micro" tone="faint">
+            {t('map.gestures')}
+          </Text>
         </View>
       )}
 
@@ -89,6 +102,12 @@ export default function MapScreen() {
                 }}
               />
             </View>
+            <Button
+              label={t('map.openGoogle')}
+              icon="logo-google"
+              variant="secondary"
+              onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${selected.lat},${selected.lon}`)}
+            />
             <Button
               label={t('station.details')}
               icon="information-circle-outline"

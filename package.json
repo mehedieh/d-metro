@@ -15,7 +15,8 @@
     "test": "node --experimental-strip-types --no-warnings --test src/core/__tests__/*.test.ts",
     "validate:data": "node --experimental-strip-types --no-warnings scripts/validate-data.ts",
     "seed:sql": "node --experimental-strip-types --no-warnings scripts/generate-seed.ts",
-    "doctor": "npx expo-doctor"
+    "doctor": "npx expo-doctor",
+    "fetch:places": "node --experimental-strip-types --no-warnings scripts/fetch-places.ts"
   },
   "dependencies": {
     "@expo-google-fonts/inter": ">=0.2.3",

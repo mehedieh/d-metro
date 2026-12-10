@@ -301,3 +301,23 @@ test('Bangla formatting', () => {
   assert.equal(timeLabel('21:50', 'en'), '9:50 PM');
   assert.ok(haversineM({ lat: 0, lon: 0 }, { lat: 0, lon: 1 }) > 111_000);
 });
+
+test('bundled places snapshot is re-measured from the station and cut to the radius', async () => {
+  const { placesFromSnapshot, toSnapshotPlace, parseOverpass } = await import('../places.ts');
+  const center = net.byId.get('shahbag')!;
+  const live = parseOverpass(
+    {
+      elements: [
+        { type: 'node', id: 1, lat: 23.7372, lon: 90.3947, tags: { name: 'Bangladesh National Museum', tourism: 'museum' } },
+        { type: 'node', id: 2, lat: 23.7500, lon: 90.3950, tags: { name: 'Far Cafe', amenity: 'cafe' } },
+      ],
+    },
+    center,
+  );
+  const snap = { generatedAt: '2026-12-10T00:00:00Z', radiusM: 1500, stations: { shahbag: live.map(toSnapshotPlace) } };
+  const near = placesFromSnapshot(snap, 'shahbag', center, 500);
+  assert.equal(near.length, 1);
+  assert.equal(near[0].name, 'Bangladesh National Museum');
+  assert.ok(near[0].walkMinutes >= 1);
+  assert.equal(placesFromSnapshot(snap, 'farmgate', net.byId.get('farmgate')!, 1500).length, 0);
+});

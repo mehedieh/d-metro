@@ -2,8 +2,9 @@ node_modules/
 .expo/
 dist/
 web-build/
-android/
-ios/
+# Generated native projects at the repo root only — local Expo modules keep their android/ code.
+/android/
+/ios/
 *.apk
 *.aab
 *.keystore

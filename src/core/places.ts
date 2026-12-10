@@ -59,7 +59,7 @@ export function buildOverpassQuery(center: LatLon, radiusM: number, categories: 
     const re = `^(${[...values].join('|')})$`;
     parts.push(`nwr["${key}"~"${re}"]["name"]${around};`);
   }
-  return `[out:json][timeout:25];(${parts.join('')});out center tags 300;`;
+  return `[out:json][timeout:25];(${parts.join('')});out center tags qt 300;`;
 }
 
 interface OverpassElement {
@@ -114,4 +114,41 @@ export function filterPlaces(places: Place[], opts: { categories?: PlaceCategory
       (!q || p.name.toLowerCase().includes(q) || (p.nameBn ?? '').includes(q)),
   );
   return opts.sort === 'name' ? list.sort((a, b) => a.name.localeCompare(b.name)) : list.sort((a, b) => a.meters - b.meters);
+}
+
+// ---------- Bundled snapshot (fetched in CI, shipped in the APK) ----------
+
+export interface SnapshotPlace {
+  id: string;
+  name: string;
+  nameBn?: string;
+  category: PlaceCategory;
+  subtype: string;
+  lat: number;
+  lon: number;
+  openingHours?: string;
+}
+
+export interface PlacesSnapshot {
+  generatedAt: string | null;
+  radiusM: number;
+  stations: Record<string, SnapshotPlace[]>;
+}
+
+export function toSnapshotPlace(p: Place): SnapshotPlace {
+  const s: SnapshotPlace = { id: p.id, name: p.name, category: p.category, subtype: p.subtype, lat: p.lat, lon: p.lon };
+  if (p.nameBn) s.nameBn = p.nameBn;
+  if (p.openingHours) s.openingHours = p.openingHours;
+  return s;
+}
+
+/** Places for a station from the bundled snapshot, re-measured from the station and cut to the radius. */
+export function placesFromSnapshot(snapshot: PlacesSnapshot, stationId: string, center: LatLon, radiusM: number): Place[] {
+  return (snapshot.stations[stationId] ?? [])
+    .map((p) => {
+      const meters = Math.round(haversineM(center, p));
+      return { ...p, meters, walkMinutes: estimateWalk(center, p).minutes, source: 'openstreetmap' as const };
+    })
+    .filter((p) => p.meters <= radiusM)
+    .sort((a, b) => a.meters - b.meters);
 }
