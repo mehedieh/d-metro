@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Data, tests, types, lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package.json
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install && npx expo install --fix; fi
+
+      - name: Validate bundled dataset
+        run: npm run validate:data
+
+      - name: Unit tests (fares, schedule, planner, NFC parser, …)
+        run: npm test
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Seed SQL is in sync with data/metro.json
+        run: |
+          npm run seed:sql
+          git diff --exit-code supabase/seed.sql || { echo "::error::supabase/seed.sql is stale. Run 'npm run seed:sql' and commit."; exit 1; }
+
+      - name: Expo doctor (advisory)
+        continue-on-error: true
+        run: npx expo-doctor
+
+  database:
+    name: Migrations + RLS (PostGIS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations, seed, run RLS tests
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: scripts/test-db.sh

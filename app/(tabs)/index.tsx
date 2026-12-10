@@ -5,6 +5,7 @@ import { useApp } from '@/state/app';
 import { useNetwork } from '@/state/dataset';
 import { useStore } from '@/state/store';
 import { useCurrentLocation } from '@/services/location';
+import { hasBackend } from '@/services/config';
 import { radius, spacing } from '@/theme/tokens';
 import { dhakaClock, distanceLabel, estimateWalk, maskIdm, minutesLabel, nextDepartures, relativeAge, serviceStatus, taka, timeLabel } from '@/core';
 import { Screen } from '@/ui/layout';
@@ -247,7 +248,7 @@ function ServiceStatusCard() {
           ))
         ) : (
           <Text variant="caption" tone="muted">
-            {alerts.isFetched || !alerts.isEnabled ? t('home.noAlerts') : t('common.loading')}
+            {alerts.isFetched || !hasBackend() ? t('home.noAlerts') : t('common.loading')}
           </Text>
         )}
       </View>

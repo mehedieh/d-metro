@@ -34,20 +34,21 @@ export function CityMap({
   const net = useNetwork();
   const ref = useRef<WebView>(null);
 
+  // Serialise first and memoise on the string, so re-renders with equal data never reload the WebView.
+  const stations: MapPoint[] = [
+    ...net.stations.map((s) => ({ id: s.id, lat: s.lat, lon: s.lon, label: loc(s.name), kind: 'station' as const })),
+    ...net.plannedStations.map((s) => ({ id: s.id, lat: s.lat, lon: s.lon, label: loc(s.name), kind: 'planned' as const })),
+  ];
+  const payload = JSON.stringify({
+    line: net.stations.map((s) => [s.lon, s.lat]),
+    planned: net.plannedStations.length ? [[net.stations[net.stations.length - 1].lon, net.stations[net.stations.length - 1].lat], ...net.plannedStations.map((s) => [s.lon, s.lat])] : [],
+    points: [...stations, ...points],
+    user: user ? { lat: Number(user.lat.toFixed(4)), lon: Number(user.lon.toFixed(4)) } : null,
+    route: route?.map((p) => [p.lon, p.lat]) ?? null,
+    colors: { line: colors.line6, accent: colors.accent, info: colors.info, planned: '#9AA5A1' },
+    style: config.mapStyle,
+  }).replace(/</g, '\\u003c');
   const html = useMemo(() => {
-    const stations: MapPoint[] = [
-      ...net.stations.map((s) => ({ id: s.id, lat: s.lat, lon: s.lon, label: loc(s.name), kind: 'station' as const })),
-      ...net.plannedStations.map((s) => ({ id: s.id, lat: s.lat, lon: s.lon, label: loc(s.name), kind: 'planned' as const })),
-    ];
-    const payload = JSON.stringify({
-      line: net.stations.map((s) => [s.lon, s.lat]),
-      planned: net.plannedStations.length ? [[net.stations[net.stations.length - 1].lon, net.stations[net.stations.length - 1].lat], ...net.plannedStations.map((s) => [s.lon, s.lat])] : [],
-      points: [...stations, ...points],
-      user: user ?? null,
-      route: route?.map((p) => [p.lon, p.lat]) ?? null,
-      colors: { line: colors.line6, accent: colors.accent, info: colors.info, planned: '#9AA5A1' },
-      style: config.mapStyle,
-    }).replace(/</g, '\\u003c');
     return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="${config.mapLibreCss}"/>
 <style>html,body,#m{margin:0;height:100%;width:100%;background:#eef2f0}
@@ -92,7 +93,7 @@ map.on('load',function(){
 });
 })();
 </script></body></html>`;
-  }, [net, points, user, route, colors, loc]);
+  }, [payload]);
 
   const onMessage = (e: WebViewMessageEvent) => {
     try {

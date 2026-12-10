@@ -1,0 +1,208 @@
+name: Build D-Metro APK
+description: Installs dependencies, runs checks, builds an Android APK with Gradle, signs and verifies it.
+
+inputs:
+  version-name:
+    description: Android versionName (e.g. 1.2.3)
+    required: true
+  version-code:
+    description: Android versionCode (positive integer, must increase between releases)
+    required: true
+  architectures:
+    description: Comma-separated ABIs passed to React Native (reactNativeArchitectures)
+    required: false
+    default: arm64-v8a
+  abi-label:
+    description: Label used in the file name (arm64 or universal)
+    required: false
+    default: arm64
+  build-channel:
+    description: development | production
+    required: false
+    default: development
+  require-signing:
+    description: Fail if release signing secrets are missing
+    required: false
+    default: 'false'
+  keystore-base64:
+    required: false
+    default: ''
+  keystore-password:
+    required: false
+    default: ''
+  key-alias:
+    required: false
+    default: ''
+  key-password:
+    required: false
+    default: ''
+  file-suffix:
+    description: Extra text appended to the file name for non-release builds (e.g. build number)
+    required: false
+    default: ''
+
+outputs:
+  apk-path:
+    description: Absolute path of the verified APK
+    value: ${{ steps.finalize.outputs.apk-path }}
+  apk-name:
+    description: File name of the verified APK
+    value: ${{ steps.finalize.outputs.apk-name }}
+  signed-with:
+    description: release | debug
+    value: ${{ steps.sign.outputs.signed-with }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: package.json
+
+    - name: Set up Java 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - name: Set up Gradle (with caching)
+      uses: gradle/actions/setup-gradle@v4
+
+    - name: Install dependencies
+      shell: bash
+      run: |
+        if [ -f package-lock.json ]; then
+          npm ci
+        else
+          echo "::notice::No package-lock.json committed — installing and aligning versions with the Expo SDK. Commit the lockfile for fully reproducible builds."
+          npm install
+          npx expo install --fix
+        fi
+
+    - name: Validate data, run tests, type-check
+      shell: bash
+      run: |
+        npm run validate:data
+        npm test
+        npm run typecheck
+
+    - name: Generate native Android project
+      shell: bash
+      env:
+        DMETRO_VERSION_NAME: ${{ inputs.version-name }}
+        DMETRO_VERSION_CODE: ${{ inputs.version-code }}
+        DMETRO_BUILD_CHANNEL: ${{ inputs.build-channel }}
+        CI: 'true'
+        EXPO_NO_GIT_STATUS: '1'
+      run: |
+        # Fresh checkout has no android/ folder, so no --clean (which would prompt on a dirty tree).
+        npx expo prebuild --platform android --no-install
+        # Give Gradle enough memory on GitHub-hosted runners (last value in the file wins).
+        printf '\norg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8\n' >> android/gradle.properties
+
+    - name: Build release APK with Gradle
+      shell: bash
+      working-directory: android
+      env:
+        DMETRO_VERSION_NAME: ${{ inputs.version-name }}
+        DMETRO_VERSION_CODE: ${{ inputs.version-code }}
+        DMETRO_BUILD_CHANNEL: ${{ inputs.build-channel }}
+        NODE_ENV: production
+        CI: 'true'
+      run: ./gradlew assembleRelease --no-daemon --stacktrace -PreactNativeArchitectures=${{ inputs.architectures }}
+
+    - name: Locate APK
+      id: locate
+      shell: bash
+      run: |
+        APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1 || true)
+        if [ -z "$APK" ] || [ ! -s "$APK" ]; then
+          echo "::error::Gradle finished but no APK was produced in android/app/build/outputs/apk/release/"
+          ls -R android/app/build/outputs || true
+          exit 1
+        fi
+        echo "apk=$APK" >> "$GITHUB_OUTPUT"
+        BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+        echo "build-tools=$BT" >> "$GITHUB_OUTPUT"
+        echo "Using build-tools: $BT"
+
+    - name: Sign APK
+      id: sign
+      shell: bash
+      env:
+        KS_B64: ${{ inputs.keystore-base64 }}
+        KS_PASS: ${{ inputs.keystore-password }}
+        KEY_ALIAS: ${{ inputs.key-alias }}
+        KEY_PASS: ${{ inputs.key-password }}
+        REQUIRE: ${{ inputs.require-signing }}
+        BT: ${{ steps.locate.outputs.build-tools }}
+        APK: ${{ steps.locate.outputs.apk }}
+      run: |
+        if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+          KS="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$KS"' EXIT
+          echo "$KS_B64" | base64 --decode > "$KS"
+          "$BT/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS --out "$APK.signed" "$APK"
+          mv "$APK.signed" "$APK"
+          rm -f "$KS" "$APK.signed.idsig" "$APK.idsig"
+          echo "signed-with=release" >> "$GITHUB_OUTPUT"
+          echo "APK signed with the release key."
+        elif [ "$REQUIRE" = "true" ]; then
+          echo "::error::Release signing secrets are not configured (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). A signed production APK cannot be produced, so nothing will be published. See docs/ANDROID_BUILD.md."
+          exit 1
+        else
+          echo "signed-with=debug" >> "$GITHUB_OUTPUT"
+          echo "::warning::Signing secrets not configured — this development APK is signed with the debug key. It installs fine for testing but must not be distributed as a production release."
+        fi
+
+    - name: Verify APK
+      id: finalize
+      shell: bash
+      env:
+        BT: ${{ steps.locate.outputs.build-tools }}
+        APK: ${{ steps.locate.outputs.apk }}
+        WANT_NAME: ${{ inputs.version-name }}
+        WANT_CODE: ${{ inputs.version-code }}
+        ABI: ${{ inputs.abi-label }}
+        SUFFIX: ${{ inputs.file-suffix }}
+        SIGNED: ${{ steps.sign.outputs.signed-with }}
+      run: |
+        set -euo pipefail
+        SIZE=$(stat -c%s "$APK")
+        if [ "$SIZE" -lt 1000000 ]; then echo "::error::APK is suspiciously small ($SIZE bytes)"; exit 1; fi
+        unzip -tq "$APK" > /dev/null || { echo "::error::APK is not a valid zip archive"; exit 1; }
+        BADGING=$("$BT/aapt2" dump badging "$APK")
+        PKG=$(echo "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+        VCODE=$(echo "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")
+        VNAME=$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+        ABIS=$(echo "$BADGING" | sed -n "s/^native-code: //p")
+        echo "package=$PKG versionName=$VNAME versionCode=$VCODE abis=$ABIS size=$SIZE"
+        [ "$PKG" = "com.mehedieh.dmetro" ] || { echo "::error::Unexpected application id: $PKG"; exit 1; }
+        [ "$VNAME" = "$WANT_NAME" ] || { echo "::error::versionName $VNAME != $WANT_NAME"; exit 1; }
+        [ "$VCODE" = "$WANT_CODE" ] || { echo "::error::versionCode $VCODE != $WANT_CODE"; exit 1; }
+        if [ "$ABI" = "universal" ]; then
+          for a in armeabi-v7a arm64-v8a x86_64; do echo "$ABIS" | grep -q "$a" || { echo "::error::Universal APK is missing $a"; exit 1; }; done
+        fi
+        "$BT/apksigner" verify --print-certs "$APK" | head -n 5
+        NAME="D-Metro-v${WANT_NAME}${SUFFIX}-${ABI}.apk"
+        [ "$SIGNED" = "debug" ] && NAME="D-Metro-v${WANT_NAME}${SUFFIX}-${ABI}-debugsigned.apk"
+        OUT="$GITHUB_WORKSPACE/dist/$NAME"
+        mkdir -p "$GITHUB_WORKSPACE/dist"
+        cp "$APK" "$OUT"
+        (cd "$GITHUB_WORKSPACE/dist" && sha256sum "$NAME" > "$NAME.sha256")
+        echo "apk-path=$OUT" >> "$GITHUB_OUTPUT"
+        echo "apk-name=$NAME" >> "$GITHUB_OUTPUT"
+        {
+          echo "### D-Metro APK"
+          echo "| Field | Value |"; echo "|---|---|"
+          echo "| File | \`$NAME\` |"
+          echo "| Application ID | \`$PKG\` |"
+          echo "| Version | $VNAME ($VCODE) |"
+          echo "| ABIs | $ABIS |"
+          echo "| Size | $((SIZE / 1024 / 1024)) MB |"
+          echo "| Signed with | $SIGNED key |"
+          echo "| SHA-256 | \`$(cut -d' ' -f1 "$OUT.sha256")\` |"
+        } >> "$GITHUB_STEP_SUMMARY"

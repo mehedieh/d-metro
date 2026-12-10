@@ -46,9 +46,6 @@ module.exports = {
     },
     plugins: [
       'expo-router',
-      'expo-localization',
-      'expo-font',
-      'expo-web-browser',
       [
         'expo-splash-screen',
         {

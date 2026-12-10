@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>D-Metro Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --bg:#F4F6F5; --s:#fff; --b:#E2E8E5; --t:#0E1A16; --m:#55635E; --p:#00704A; --ps:#E3F3EC; --a:#D7263D; --w:#B26B00; --ws:#FFF3DC; --r:14px; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Inter, 'Noto Sans Bengali', system-ui, sans-serif; background:var(--bg); color:var(--t); font-size:14px; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 24px; background:var(--s); border-bottom:1px solid var(--b); position:sticky; top:0; z-index:5; }
+  header .logo { width:34px; height:34px; border-radius:10px; background:var(--p); color:#fff; display:grid; place-items:center; font-weight:700; }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  nav { display:flex; gap:6px; flex-wrap:wrap; padding:12px 24px; }
+  nav button { border:1px solid var(--b); background:var(--s); border-radius:999px; padding:8px 14px; cursor:pointer; font:inherit; }
+  nav button.on { background:var(--p); color:#fff; border-color:var(--p); }
+  main { padding:0 24px 48px; max-width:1200px; }
+  .card { background:var(--s); border:1px solid var(--b); border-radius:var(--r); padding:18px; margin:12px 0; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  input, select, textarea { font:inherit; padding:8px 10px; border:1px solid var(--b); border-radius:10px; background:#fff; color:var(--t); }
+  textarea { width:100%; min-height:70px; }
+  button.btn { font:inherit; border:0; border-radius:10px; padding:9px 16px; background:var(--p); color:#fff; cursor:pointer; font-weight:600; }
+  button.btn.ghost { background:var(--ps); color:var(--p); }
+  button.btn.danger { background:#FDE7E7; color:#C62828; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border-bottom:1px solid var(--b); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { font-size:12px; color:var(--m); font-weight:600; }
+  .matrix input { width:52px; padding:4px; text-align:center; }
+  .matrix td, .matrix th { padding:2px; text-align:center; font-size:11px; }
+  .matrix input.changed { background:var(--ws); border-color:var(--w); }
+  .muted { color:var(--m); } .warn { background:var(--ws); color:var(--w); padding:10px 12px; border-radius:10px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--ps); color:var(--p); }
+  .pill.off { background:#eee; color:#777; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#0E1A16; color:#fff; padding:10px 16px; border-radius:10px; display:none; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header><div class="logo">D</div><h1>D-Metro Admin <span class="muted" id="who"></span></h1><button class="btn ghost hidden" id="logout">Sign out</button></header>
+
+<main>
+  <section id="setup" class="card">
+    <h3>Connect to Supabase</h3>
+    <p class="muted">Use the project URL and the <b>anon</b> key. Never paste the service-role key here — permissions come from your admin account and Row Level Security.</p>
+    <div class="row"><input id="url" placeholder="https://xxxx.supabase.co" size="40" /><input id="key" placeholder="anon key" size="50" /></div>
+    <div class="row" style="margin-top:10px"><input id="email" placeholder="admin email" /><input id="pw" type="password" placeholder="password" /><button class="btn" id="login">Sign in</button></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <nav id="tabs"></nav>
+    <div id="view"></div>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; setTimeout(() => (t.style.display = 'none'), 3500); };
+let sb, role, stations = [];
+
+$('#url').value = localStorage.getItem('dm_url') || '';
+$('#key').value = localStorage.getItem('dm_key') || '';
+
+async function connect() {
+  const url = $('#url').value.trim(), key = $('#key').value.trim();
+  if (!url || !key) return toast('Enter URL and anon key');
+  if (key.includes('service_role')) return toast('Refusing the service-role key. Use the anon key.');
+  localStorage.setItem('dm_url', url); localStorage.setItem('dm_key', key);
+  sb = supabase.createClient(url, key);
+  return sb;
+}
+$('#login').onclick = async () => {
+  await connect();
+  const { error } = await sb.auth.signInWithPassword({ email: $('#email').value, password: $('#pw').value });
+  if (error) return toast(error.message);
+  boot();
+};
+$('#logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+(async () => { if ($('#url').value && $('#key').value) { await connect(); const { data } = await sb.auth.getSession(); if (data.session) boot(); } })();
+
+async function boot() {
+  const { data: u } = await sb.auth.getUser();
+  const { data: isEditor } = await sb.rpc('is_admin', { min_role: 'editor' });
+  const { data: isAdmin } = await sb.rpc('is_admin', { min_role: 'admin' });
+  if (!isEditor) { toast('This account has no admin role.'); return; }
+  role = isAdmin ? 'admin' : 'editor';
+  $('#who').textContent = `· ${u.user.email} (${role})`;
+  $('#setup').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#logout').classList.remove('hidden');
+  stations = ((await sb.from('stations').select('id,code,seq,status').order('seq')).data) || [];
+  const tabs = { Stations: viewStations, Fares: viewFares, Schedules: viewSchedules, Alerts: viewAlerts, Places: viewPlaces, Sources: viewSources, Publish: viewPublish, Health: viewHealth };
+  $('#tabs').innerHTML = Object.keys(tabs).map((k) => `<button data-t="${k}">${k}</button>`).join('');
+  $('#tabs').onclick = (e) => { const k = e.target.dataset.t; if (!k) return; [...$('#tabs').children].forEach((b) => b.classList.toggle('on', b.dataset.t === k)); tabs[k](); };
+  $('#tabs').firstChild.click();
+}
+const must = (r) => { if (r.error) { toast(r.error.message); throw r.error; } return r.data; };
+
+// ---------- Stations ----------
+async function viewStations() {
+  const [st, tr, co] = await Promise.all([
+    sb.from('stations').select('*').order('seq'), sb.from('station_translations').select('*'), sb.rpc('station_coordinates'),
+  ]);
+  const name = (id, l) => (tr.data || []).find((t) => t.station_id === id && t.lang === l)?.name || '';
+  const coord = (id) => (co.data || []).find((c) => c.id === id) || {};
+  $('#view').innerHTML = `<div class="card"><p class="warn">Never mark a planned station as operational until DMTCL has opened it. Every change is audit-logged.</p>
+  <table><tr><th>#</th><th>Code</th><th>English</th><th>বাংলা</th><th>Status</th><th>Lat</th><th>Lon</th><th>Areas</th><th>Facilities verified</th><th></th></tr>
+  ${must(st).map((s) => `<tr data-id="${esc(s.id)}"><td>${s.seq}</td><td>${esc(s.code)}</td>
+    <td><input name="en" value="${esc(name(s.id, 'en'))}"></td><td><input name="bn" value="${esc(name(s.id, 'bn'))}"></td>
+    <td><select name="status">${['operational', 'under-construction', 'planned', 'closed'].map((o) => `<option ${o === s.status ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
+    <td><input name="lat" size="9" value="${coord(s.id).lat ?? ''}"></td><td><input name="lon" size="9" value="${coord(s.id).lon ?? ''}"></td>
+    <td><input name="areas" value="${esc((s.areas || []).join(', '))}"></td>
+    <td><input type="checkbox" name="fv" ${s.facilities_verified ? 'checked' : ''}></td>
+    <td><button class="btn ghost" data-save>Save</button></td></tr>`).join('')}</table></div>`;
+  $('#view').onclick = async (e) => {
+    if (!e.target.matches('[data-save]')) return;
+    const tr = e.target.closest('tr'), id = tr.dataset.id, f = (n) => tr.querySelector(`[name=${n}]`);
+    must(await sb.from('stations').update({ status: f('status').value, areas: f('areas').value.split(',').map((x) => x.trim()).filter(Boolean), facilities_verified: f('fv').checked }).eq('id', id));
+    must(await sb.from('station_translations').upsert([{ station_id: id, lang: 'en', name: f('en').value }, { station_id: id, lang: 'bn', name: f('bn').value }]));
+    const src = prompt('Source id for these coordinates (leave blank if unchanged):', '');
+    if (src) must(await sb.rpc('set_station_location', { p_id: id, p_lat: Number(f('lat').value), p_lon: Number(f('lon').value), p_source: src }));
+    toast(`Saved ${id}`);
+  };
+}
+
+// ---------- Fares ----------
+async function viewFares() {
+  const ft = must(await sb.from('fare_tables').select('*').eq('is_current', true).single());
+  const rules = must(await sb.from('fare_rules').select('*').eq('fare_version', ft.version));
+  const op = stations.filter((s) => s.status === 'operational');
+  const get = (a, b) => rules.find((r) => r.from_station_id === a && r.to_station_id === b)?.amount_bdt ?? '';
+  $('#view').innerHTML = `<div class="card"><div class="row"><b>Fare table ${esc(ft.version)}</b><span class="pill">${esc(ft.verification)}</span>
+    <span class="muted">min ৳${ft.minimum_bdt} · max ৳${ft.maximum_bdt} · ৳${ft.per_km_bdt}/km</span></div>
+    <p class="muted">Edits are mirrored (A→B and B→A). Changed cells are highlighted. Record the official source before saving.</p>
+    <div style="overflow:auto"><table class="matrix"><tr><th></th>${op.map((s) => `<th>${esc(s.code)}</th>`).join('')}</tr>
+    ${op.map((a) => `<tr><th>${esc(a.code)}</th>${op.map((b) => a.id === b.id ? '<td>—</td>' : `<td><input data-a="${a.id}" data-b="${b.id}" value="${get(a.id, b.id)}" data-orig="${get(a.id, b.id)}"></td>`).join('')}</tr>`).join('')}
+    </table></div><div class="row" style="margin-top:12px"><input id="fsrc" placeholder="source id (from Sources)"><button class="btn" id="fsave">Save changes</button></div></div>`;
+  $('#view').oninput = (e) => {
+    if (!e.target.dataset.a) return;
+    const mirror = $(`input[data-a="${e.target.dataset.b}"][data-b="${e.target.dataset.a}"]`);
+    mirror.value = e.target.value;
+    [e.target, mirror].forEach((i) => i.classList.toggle('changed', i.value !== i.dataset.orig));
+  };
+  $('#fsave').onclick = async () => {
+    const changed = [...document.querySelectorAll('.matrix input.changed')];
+    if (!changed.length) return toast('No changes');
+    const bad = changed.find((i) => !(Number(i.value) >= ft.minimum_bdt && Number(i.value) <= ft.maximum_bdt));
+    if (bad) return toast(`Fare outside ৳${ft.minimum_bdt}–${ft.maximum_bdt}`);
+    if (!$('#fsrc').value) return toast('Enter the source id for this change');
+    must(await sb.from('fare_rules').upsert(changed.map((i) => ({ fare_version: ft.version, from_station_id: i.dataset.a, to_station_id: i.dataset.b, amount_bdt: Number(i.value) }))));
+    must(await sb.from('fare_tables').update({ source_ids: [...new Set([...(ft.source_ids || []), $('#fsrc').value])] }).eq('version', ft.version));
+    toast(`Saved ${changed.length} fares. Publish to send to apps.`); viewFares();
+  };
+}
+
+// ---------- Schedules ----------
+async function viewSchedules() {
+  const sc = must(await sb.from('schedules').select('*').order('day_type'));
+  const hw = must(await sb.from('headway_bands').select('*').order('day_type').order('from_time'));
+  $('#view').innerHTML = `<div class="card"><h3>First / last trains</h3><table><tr><th>Day type</th><th>Direction</th><th>First</th><th>Last</th><th>Verified</th><th></th></tr>
+  ${sc.map((s) => `<tr data-id="${s.id}"><td>${esc(s.day_type)} <span class="muted">(${esc(s.days.join(','))})</span></td><td>${esc(s.direction)}</td>
+    <td><input name="f" type="time" value="${s.first_departure.slice(0, 5)}"></td><td><input name="l" type="time" value="${s.last_departure.slice(0, 5)}"></td>
+    <td><input name="v" type="date" value="${s.last_verified}"></td><td><button class="btn ghost" data-s>Save</button></td></tr>`).join('')}</table></div>
+  <div class="card"><h3>Headway bands <span class="pill off">estimates</span></h3><table><tr><th>Day type</th><th>From</th><th>To</th><th>Minutes</th><th></th></tr>
+  ${hw.map((h) => `<tr data-h="${h.id}"><td>${esc(h.day_type)}</td><td><input name="a" type="time" value="${h.from_time.slice(0, 5)}"></td><td><input name="b" type="time" value="${h.to_time.slice(0, 5)}"></td><td><input name="m" type="number" min="1" max="60" value="${h.minutes}"></td><td><button class="btn ghost" data-hs>Save</button></td></tr>`).join('')}</table></div>`;
+  $('#view').onclick = async (e) => {
+    const tr = e.target.closest('tr'); if (!tr) return; const f = (n) => tr.querySelector(`[name=${n}]`).value;
+    if (e.target.matches('[data-s]')) { must(await sb.from('schedules').update({ first_departure: f('f'), last_departure: f('l'), last_verified: f('v') }).eq('id', tr.dataset.id)); toast('Saved'); }
+    if (e.target.matches('[data-hs]')) { must(await sb.from('headway_bands').update({ from_time: f('a'), to_time: f('b'), minutes: Number(f('m')) }).eq('id', tr.dataset.h)); toast('Saved'); }
+  };
+}
+
+// ---------- Alerts ----------
+async function viewAlerts() {
+  const al = must(await sb.from('service_alerts').select('*').order('created_at', { ascending: false }).limit(50));
+  $('#view').innerHTML = `<div class="card"><h3>New service alert</h3>
+    <p class="warn">Only publish information from an official or verifiable source. Mark “official” only when copying an operator notice, with its link.</p>
+    <div class="row"><input id="a_te" placeholder="Title (English)" size="40"><input id="a_tb" placeholder="শিরোনাম (বাংলা)" size="40"></div>
+    <textarea id="a_be" placeholder="Details (English)"></textarea><textarea id="a_bb" placeholder="বিস্তারিত (বাংলা)"></textarea>
+    <div class="row"><select id="a_sev"><option>info</option><option>minor</option><option>major</option><option>closure</option></select>
+    <input id="a_st" placeholder="station ids, comma separated" size="30"><input id="a_end" type="datetime-local" title="ends at">
+    <input id="a_src" placeholder="Source name (e.g. DMTCL Facebook)"><input id="a_url" placeholder="Source URL" size="30">
+    <label><input type="checkbox" id="a_off"> official</label><button class="btn" id="a_add">Save as draft</button></div></div>
+    <div class="card"><table><tr><th>When</th><th>Title</th><th>Severity</th><th>Source</th><th>Status</th><th></th></tr>
+    ${al.map((a) => `<tr data-id="${a.id}"><td>${esc(a.created_at.slice(0, 16))}</td><td>${esc(a.title_en)}<br><span class="muted">${esc(a.title_bn)}</span></td><td>${esc(a.severity)}</td>
+      <td>${esc(a.source_name)} ${a.is_official ? '<span class="pill">official</span>' : ''}</td><td>${a.published ? '<span class="pill">published</span>' : '<span class="pill off">draft</span>'}</td>
+      <td><button class="btn ghost" data-pub="${!a.published}">${a.published ? 'Unpublish' : 'Publish'}</button> <button class="btn danger" data-del>Delete</button></td></tr>`).join('')}</table></div>`;
+  $('#a_add').onclick = async () => {
+    const v = (i) => $(i).value.trim();
+    if (!v('#a_te') || !v('#a_tb') || !v('#a_src')) return toast('Titles (both languages) and source are required');
+    must(await sb.from('service_alerts').insert({ title_en: v('#a_te'), title_bn: v('#a_tb'), body_en: v('#a_be'), body_bn: v('#a_bb'), severity: v('#a_sev'),
+      station_ids: v('#a_st') ? v('#a_st').split(',').map((s) => s.trim()) : [], ends_at: v('#a_end') ? new Date(v('#a_end')).toISOString() : null,
+      source_name: v('#a_src'), source_url: v('#a_url') || null, is_official: $('#a_off').checked }));
+    toast('Draft saved'); viewAlerts();
+  };
+  $('#view').onclick = async (e) => {
+    const id = e.target.closest('tr')?.dataset.id; if (!id) return;
+    if (e.target.dataset.pub) { const p = e.target.dataset.pub === 'true'; must(await sb.from('service_alerts').update({ published: p, published_at: p ? new Date().toISOString() : null }).eq('id', id)); viewAlerts(); }
+    if (e.target.matches('[data-del]') && confirm('Delete this alert permanently?')) { must(await sb.from('service_alerts').delete().eq('id', id)); viewAlerts(); }
+  };
+}
+
+// ---------- Places ----------
+async function viewPlaces() {
+  const pl = must(await sb.from('nearby_places').select('*').order('station_id'));
+  $('#view').innerHTML = `<div class="card"><h3>Curated landmarks</h3><p class="muted">The app's Explore tab loads live OpenStreetMap data; this list adds curated landmarks. Verify each one before ticking “verified”.</p>
+    <div class="row"><select id="p_st">${stations.map((s) => `<option value="${s.id}">${esc(s.code)} ${esc(s.id)}</option>`).join('')}</select>
+    <select id="p_cat">${['education', 'shopping', 'healthcare', 'food', 'government', 'tourism', 'essentials'].map((c) => `<option>${c}</option>`).join('')}</select>
+    <input id="p_en" placeholder="Name (English)"><input id="p_bn" placeholder="নাম (বাংলা)"><button class="btn" id="p_add">Add</button></div></div>
+    <div class="card"><table><tr><th>Station</th><th>Category</th><th>Name</th><th>Verified</th><th></th></tr>
+    ${pl.map((p) => `<tr data-id="${p.id}"><td>${esc(p.station_id)}</td><td>${esc(p.category_id)}</td><td>${esc(p.name_en)}<br><span class="muted">${esc(p.name_bn)}</span></td>
+    <td><input type="checkbox" data-v ${p.verified ? 'checked' : ''}></td><td><button class="btn danger" data-del>Delete</button></td></tr>`).join('')}</table></div>`;
+  $('#p_add').onclick = async () => { must(await sb.from('nearby_places').insert({ station_id: $('#p_st').value, category_id: $('#p_cat').value, name_en: $('#p_en').value, name_bn: $('#p_bn').value || null })); viewPlaces(); };
+  $('#view').onchange = async (e) => { if (e.target.matches('[data-v]')) { must(await sb.from('nearby_places').update({ verified: e.target.checked }).eq('id', e.target.closest('tr').dataset.id)); toast('Saved'); } };
+  $('#view').onclick = async (e) => { if (e.target.matches('[data-del]') && confirm('Delete?')) { must(await sb.from('nearby_places').delete().eq('id', e.target.closest('tr').dataset.id)); viewPlaces(); } };
+}
+
+// ---------- Sources ----------
+async function viewSources() {
+  const src = must(await sb.from('data_sources').select('*').order('id'));
+  $('#view').innerHTML = `<div class="card"><table><tr><th>Id</th><th>Title</th><th>URL</th><th>Reliability</th><th>Last verified</th><th></th></tr>
+  ${src.map((s) => `<tr data-id="${esc(s.id)}"><td>${esc(s.id)}</td><td><input name="t" value="${esc(s.title)}" size="40"></td><td><input name="u" value="${esc(s.url)}" size="30"></td>
+    <td><select name="r">${['official', 'secondary-reporting-official', 'secondary', 'community', 'unverified'].map((o) => `<option ${o === s.reliability ? 'selected' : ''}>${o}</option>`).join('')}</select></td>
+    <td><input name="d" type="date" value="${s.last_verified}"></td><td><button class="btn ghost" data-s>Save</button></td></tr>`).join('')}</table>
+  <div class="row" style="margin-top:12px"><input id="s_id" placeholder="new source id"><input id="s_t" placeholder="title" size="40"><input id="s_u" placeholder="url" size="30"><button class="btn" id="s_add">Add source</button></div></div>`;
+  $('#view').onclick = async (e) => {
+    if (e.target.id === 's_add') { must(await sb.from('data_sources').insert({ id: $('#s_id').value, title: $('#s_t').value, url: $('#s_u').value || null, reliability: 'unverified', last_verified: new Date().toISOString().slice(0, 10) })); return viewSources(); }
+    if (!e.target.matches('[data-s]')) return; const tr = e.target.closest('tr'), f = (n) => tr.querySelector(`[name=${n}]`).value;
+    must(await sb.from('data_sources').update({ title: f('t'), url: f('u') || null, reliability: f('r'), last_verified: f('d') }).eq('id', tr.dataset.id)); toast('Saved');
+  };
+}
+
+// ---------- Publish ----------
+async function viewPublish() {
+  const snaps = must(await sb.from('dataset_snapshots').select('version,published_at').order('published_at', { ascending: false }).limit(10));
+  $('#view').innerHTML = `<div class="card"><h3>Publish dataset to apps</h3>
+    <p class="muted">Builds a new versioned snapshot from the tables above and validates it. Apps download it on next launch; an invalid dataset is rejected by the app and the previous one stays active.</p>
+    ${role === 'admin' ? '<button class="btn" id="pub">Validate & publish</button>' : '<p class="warn">Publishing requires the admin role.</p>'}
+    <h4>Recent snapshots</h4><table>${snaps.map((s) => `<tr><td>${esc(s.version)}</td><td>${esc(s.published_at)}</td></tr>`).join('')}</table></div>`;
+  const b = $('#pub'); if (b) b.onclick = async () => {
+    b.disabled = true;
+    const { data, error } = await sb.functions.invoke('publish-dataset', { body: {} });
+    b.disabled = false;
+    if (error) { let msg = error.message; try { msg = JSON.stringify(await error.context.json()); } catch (_) {} return toast(msg); }
+    toast(`Published ${data.version}`); viewPublish();
+  };
+}
+
+// ---------- Health & logs ----------
+async function viewHealth() {
+  const t0 = performance.now(); const ping = await sb.from('lines').select('id').limit(1); const ms = Math.round(performance.now() - t0);
+  const logs = (await sb.from('data_sync_logs').select('*').order('created_at', { ascending: false }).limit(20)).data || [];
+  const audit = role === 'admin' ? (await sb.from('audit_log').select('table_name,row_pk,action,actor,at').order('at', { ascending: false }).limit(30)).data || [] : [];
+  $('#view').innerHTML = `<div class="card"><b>REST API</b> ${ping.error ? `<span class="pill off">error: ${esc(ping.error.message)}</span>` : `<span class="pill">ok · ${ms} ms</span>`}</div>
+  <div class="card"><h3>Sync log</h3><table>${logs.map((l) => `<tr><td>${esc(l.created_at.slice(0, 19))}</td><td>${esc(l.kind)}</td><td>${esc(l.status)}</td><td><code>${esc(JSON.stringify(l.details))}</code></td></tr>`).join('')}</table></div>
+  ${role === 'admin' ? `<div class="card"><h3>Audit log</h3><table>${audit.map((a) => `<tr><td>${esc(a.at.slice(0, 19))}</td><td>${esc(a.table_name)}</td><td>${esc(a.row_pk)}</td><td>${esc(a.action)}</td><td class="muted">${esc(a.actor)}</td></tr>`).join('')}</table></div>` : ''}`;
+}
+</script>
+</body>
+</html>

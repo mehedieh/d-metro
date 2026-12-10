@@ -1,0 +1,115 @@
+name: Android Release
+
+# Push a semantic-version tag (v1.0.0, v1.0.1, v1.1.0, v2.0.0 …) to publish a signed APK
+# as a GitHub Release. The release fails — and nothing is published — if signing secrets
+# are missing or any check fails.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v1.0.0
+        required: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Signed release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Resolve tag
+        id: tag
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          if ! [[ "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then echo "::error::Tag '$TAG' is not semantic (vMAJOR.MINOR.PATCH)"; exit 1; fi
+          MA=${BASH_REMATCH[1]}; MI=${BASH_REMATCH[2]}; PA=${BASH_REMATCH[3]}
+          if [ "$MI" -gt 99 ] || [ "$PA" -gt 99 ] || [ "$MA" -gt 2000 ]; then echo "::error::Version component too large for versionCode scheme"; exit 1; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "name=$MA.$MI.$PA" >> "$GITHUB_OUTPUT"
+          echo "code=$(( MA * 1000000 + MI * 10000 + PA * 100 ))" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Check signing secrets before the long build
+        env:
+          A: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          B: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          C: ${{ secrets.ANDROID_KEY_ALIAS }}
+          D: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$A" ] || [ -z "$B" ] || [ -z "$C" ] || [ -z "$D" ]; then
+            echo "::error::Release signing secrets are not configured, so a signed release APK cannot be produced. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (docs/ANDROID_BUILD.md)."
+            exit 1
+          fi
+
+      - name: Build, sign and verify (universal)
+        id: apk
+        uses: ./.github/actions/build-apk
+        with:
+          version-name: ${{ steps.tag.outputs.name }}
+          version-code: ${{ steps.tag.outputs.code }}
+          architectures: armeabi-v7a,arm64-v8a,x86,x86_64
+          abi-label: universal
+          build-channel: production
+          require-signing: 'true'
+          keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Release notes
+        id: notes
+        run: |
+          PREV=$(git describe --tags --abbrev=0 "${{ steps.tag.outputs.tag }}^" 2>/dev/null || true)
+          RANGE=${PREV:+$PREV..}${{ steps.tag.outputs.tag }}
+          {
+            echo "## D-Metro ${{ steps.tag.outputs.tag }}"
+            echo
+            echo "Independent companion app for Dhaka Metro Rail (MRT Line-6)."
+            echo
+            echo "| | |"; echo "|---|---|"
+            echo "| Version | ${{ steps.tag.outputs.name }} (code ${{ steps.tag.outputs.code }}) |"
+            echo "| APK | \`${{ steps.apk.outputs.apk-name }}\` (universal: armeabi-v7a, arm64-v8a, x86, x86_64) |"
+            echo "| SHA-256 | \`$(cut -d' ' -f1 dist/${{ steps.apk.outputs.apk-name }}.sha256)\` |"
+            echo "| Commit | ${GITHUB_SHA::7} |"
+            echo
+            echo "### Changes${PREV:+ since $PREV}"
+            git log --pretty='- %s (%h)' $RANGE --no-merges | grep -v -i 'co-authored' | head -n 80
+            echo
+            echo "### Install"
+            echo "Download the APK below on an Android phone (Android 7.0+), allow installs from your browser, and open it."
+          } > dist/RELEASE_NOTES.md
+          cat dist/RELEASE_NOTES.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: D-Metro ${{ steps.tag.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
+          fail_on_unmatched_files: true
+          files: |
+            dist/${{ steps.apk.outputs.apk-name }}
+            dist/${{ steps.apk.outputs.apk-name }}.sha256
+
+      - name: Keep a copy as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.apk-name }}
+          path: dist/${{ steps.apk.outputs.apk-name }}
+          retention-days: 90
+          compression-level: 0

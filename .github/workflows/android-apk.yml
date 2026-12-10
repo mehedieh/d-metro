@@ -1,0 +1,78 @@
+name: Android APK
+
+# Builds an installable APK on every push to main (after checks pass) and on demand.
+# Pull requests are validated by ci.yml and never produce distributable builds.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'admin/**'
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: Which APK to build
+        type: choice
+        options: [arm64, universal]
+        default: arm64
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute version
+        id: ver
+        run: |
+          BASE=$(node -p "require('./package.json').version")
+          echo "name=$BASE" >> "$GITHUB_OUTPUT"
+          # Development builds use the run number; tagged releases use much larger codes
+          # (major×1,000,000 + minor×10,000 + patch×100), so a release always upgrades a dev build.
+          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "suffix=-build.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.abi }}" = "universal" ]; then
+            echo "abis=armeabi-v7a,arm64-v8a,x86,x86_64" >> "$GITHUB_OUTPUT"; echo "label=universal" >> "$GITHUB_OUTPUT"
+          else
+            echo "abis=arm64-v8a" >> "$GITHUB_OUTPUT"; echo "label=arm64" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build, sign and verify
+        id: apk
+        uses: ./.github/actions/build-apk
+        with:
+          version-name: ${{ steps.ver.outputs.name }}
+          version-code: ${{ steps.ver.outputs.code }}
+          architectures: ${{ steps.ver.outputs.abis }}
+          abi-label: ${{ steps.ver.outputs.label }}
+          file-suffix: ${{ steps.ver.outputs.suffix }}
+          build-channel: development
+          require-signing: 'false'
+          keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.apk-name }}
+          path: |
+            dist/${{ steps.apk.outputs.apk-name }}
+            dist/${{ steps.apk.outputs.apk-name }}.sha256
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
