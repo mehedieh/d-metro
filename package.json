@@ -1,6 +1,6 @@
 {
   "name": "d-metro",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "D-Metro \u2014 an independent companion app for Dhaka Metro Rail (MRT Line-6) passengers.",
   "author": "Mehedi Ackerman (https://github.com/mehedieh)",
