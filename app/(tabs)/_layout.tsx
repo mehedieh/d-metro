@@ -3,12 +3,12 @@ import * as Haptics from 'expo-haptics';
 import { useApp } from '@/state/app';
 import { Icon, type IconName } from '@/ui/primitives';
 
-const TABS: { name: string; key: 'home' | 'map' | 'journey' | 'cards' | 'explore'; icon: IconName; iconActive: IconName }[] = [
+const TABS: { name: string; key: 'home' | 'map' | 'journey' | 'cards' | 'guide'; icon: IconName; iconActive: IconName }[] = [
   { name: 'index', key: 'home', icon: 'home-outline', iconActive: 'home' },
+  { name: 'journey', key: 'journey', icon: 'git-branch-outline', iconActive: 'git-branch' },
   { name: 'map', key: 'map', icon: 'map-outline', iconActive: 'map' },
-  { name: 'journey', key: 'journey', icon: 'navigate-outline', iconActive: 'navigate' },
   { name: 'cards', key: 'cards', icon: 'card-outline', iconActive: 'card' },
-  { name: 'explore', key: 'explore', icon: 'compass-outline', iconActive: 'compass' },
+  { name: 'guide', key: 'guide', icon: 'book-outline', iconActive: 'book' },
 ];
 
 export default function TabsLayout() {

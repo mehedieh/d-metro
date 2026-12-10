@@ -27,10 +27,10 @@ const RADII = [500, 1000, 1500];
 export default function ExploreScreen() {
   const { t, loc, lang, colors } = useApp();
   const net = useNetwork();
-  const params = useLocalSearchParams<{ station?: string }>();
+  const params = useLocalSearchParams<{ station?: string; category?: PlaceCategory }>();
   const { position } = useCurrentLocation({ auto: true });
   const [stationId, setStationId] = useState<string | null>(params.station ?? null);
-  const [category, setCategory] = useState<PlaceCategory | 'all'>('all');
+  const [category, setCategory] = useState<PlaceCategory | 'all'>(params.category ?? 'all');
   const [sort, setSort] = useState<PlaceSort>('distance');
   const [radiusM, setRadiusM] = useState(1000);
   const [filter, setFilter] = useState('');
@@ -57,7 +57,7 @@ export default function ExploreScreen() {
   const landmarks = net.dataset.landmarks.items.filter((l) => l.stationId === stationId && (category === 'all' || l.category === category));
 
   return (
-    <Screen title={t('explore.title')} keyboardShouldPersistTaps="handled" refreshing={query.isRefetching} onRefresh={() => query.refetch()}>
+    <Screen back title={t('explore.title')} keyboardShouldPersistTaps="handled" refreshing={query.isRefetching} onRefresh={() => query.refetch()}>
       <StationPickerField label={t('explore.pickStation')} stationId={stationId} onChange={setStationId} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: spacing.md }}>
         {(['all', ...PLACE_CATEGORIES] as const).map((c) => (

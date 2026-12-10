@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useApp } from '@/state/app';
 import { useNetwork } from '@/state/dataset';
@@ -26,6 +26,14 @@ export default function MapScreen() {
   const fareTo = useStore((s) => s.fareTo);
   const setFare = useStore((s) => s.setFareStations);
   const nearestId = position ? net.nearest(position, 1)[0].station.id : null;
+  const params = useLocalSearchParams<{ from?: string; to?: string }>();
+  useEffect(() => {
+    if (params.from && params.to) {
+      setFare(params.from, params.to);
+      setMapMode('3d');
+      setMode('city');
+    }
+  }, [params.from, params.to, setFare]);
   const walk = selected && position ? estimateWalk(position, selected) : null;
 
   return (
@@ -55,7 +63,7 @@ export default function MapScreen() {
               { value: 'satellite', label: t('map.satellite') },
             ]}
           />
-          <CityMap key={mapMode} mode={mapMode} user={position} onPressStation={(id) => setSelected(net.byId.get(id) ?? null)} height={540} />
+          <CityMap key={mapMode} mode={mapMode} user={position} walkTo={nearestId ? net.byId.get(nearestId) : null} highlight={fareFrom && fareTo ? { fromId: fareFrom, toId: fareTo } : null} onPressStation={(id) => setSelected(net.byId.get(id) ?? null)} height={540} />
           <Text variant="micro" tone="faint">
             {t('map.gestures')}
           </Text>

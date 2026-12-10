@@ -26,6 +26,8 @@ export function CityMap({
   onPressStation,
   height = 420,
   mode = 'standard',
+  walkTo,
+  highlight,
 }: {
   user?: LatLon | null;
   points?: MapPoint[];
@@ -33,6 +35,10 @@ export function CityMap({
   onPressStation?: (id: string) => void;
   height?: number;
   mode?: MapMode;
+  /** Draws a dotted walking line from the user to this point (e.g. the nearest station). */
+  walkTo?: LatLon | null;
+  /** Highlights the part of the line between two stations. */
+  highlight?: { fromId: string; toId: string } | null;
 }) {
   const { colors, loc } = useApp();
   const net = useNetwork();
@@ -51,6 +57,8 @@ export function CityMap({
     route: route?.map((p) => [p.lon, p.lat]) ?? null,
     colors: { line: colors.line6, accent: colors.accent, info: colors.info, planned: '#9AA5A1' },
     mode,
+    walk: user && walkTo ? [[user.lon, user.lat], [walkTo.lon, walkTo.lat]] : null,
+    hl: highlight && net.byId.get(highlight.fromId) && net.byId.get(highlight.toId) ? net.stationsBetween(highlight.fromId, highlight.toId).map((s) => [s.lon, s.lat]) : null,
     style: mode === '3d' ? config.mapStyle3d : config.mapStyle,
     sat: { tiles: config.satelliteTiles, attribution: config.satelliteAttribution, vector: config.vectorTiles, glyphs: config.glyphs },
   }).replace(/</g, '\\u003c');
@@ -84,6 +92,10 @@ map.on('load',function(){
   map.addLayer({id:'line',type:'line',source:'line',paint:{'line-color':D.colors.line,'line-width':6},layout:{'line-cap':'round','line-join':'round'}});
   if(D.planned.length>1){map.addSource('pl',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:D.planned}}});
     map.addLayer({id:'pl',type:'line',source:'pl',paint:{'line-color':D.colors.planned,'line-width':5,'line-dasharray':[1.5,1.5]}});}
+  if(D.hl){map.addSource('hl',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:D.hl}}});
+    map.addLayer({id:'hl',type:'line',source:'hl',paint:{'line-color':D.colors.accent,'line-width':8},layout:{'line-cap':'round','line-join':'round'}});}
+  if(D.walk){map.addSource('wk',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:D.walk}}});
+    map.addLayer({id:'wk',type:'line',source:'wk',paint:{'line-color':D.colors.line,'line-width':3,'line-dasharray':[0.5,1.5]},layout:{'line-cap':'round'}});}
   if(D.route){map.addSource('rt',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:D.route}}});
     map.addLayer({id:'rt',type:'line',source:'rt',paint:{'line-color':D.colors.info,'line-width':4,'line-dasharray':[2,1]}});}
   var fc={type:'FeatureCollection',features:D.points.map(function(p){return {type:'Feature',properties:{id:p.id,label:p.label,kind:p.kind},geometry:{type:'Point',coordinates:[p.lon,p.lat]}};})};

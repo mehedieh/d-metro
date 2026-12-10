@@ -44,6 +44,12 @@ function ThemedStack() {
         <Stack.Screen name="about" />
         <Stack.Screen name="privacy" />
         <Stack.Screen name="sources" />
+        <Stack.Screen name="explore" />
+        <Stack.Screen name="route" />
+        <Stack.Screen name="trip" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="trip-done" options={{ animation: 'fade_from_bottom', gestureEnabled: false }} />
+        <Stack.Screen name="passport" />
+        <Stack.Screen name="safety" />
       </Stack>
     </>
   );

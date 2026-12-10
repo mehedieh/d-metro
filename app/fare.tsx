@@ -1,3 +1,5 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { useApp } from '@/state/app';
 import { useNetwork } from '@/state/dataset';
@@ -16,6 +18,11 @@ export default function FareScreen() {
   const setFare = useStore((s) => s.setFareStations);
   const favourites = useStore((s) => s.favouriteRoutes);
   const toggleFav = useStore((s) => s.toggleFavouriteRoute);
+  const params = useLocalSearchParams<{ from?: string }>();
+  useEffect(() => {
+    if (params.from && net.byId.get(params.from)) setFare(params.from, to === params.from ? null : to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.from]);
   const fares = net.dataset.fares;
   const ready = !!from && !!to && from !== to;
   const isFav = ready && favourites.some((r) => r.fromId === from && r.toId === to);
@@ -37,6 +44,9 @@ export default function FareScreen() {
           <SectionHeader title={t('fare.title')} action={isFav ? '★' : '☆'} onAction={() => toggleFav(from!, to!)} />
           <Card>
             <FareResult fromId={from!} toId={to!} />
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Button style={{ flex: 1 }} label={t('route.title')} icon="list-outline" variant="secondary" onPress={() => router.push({ pathname: '/route', params: { from: from!, to: to! } })} />
+            </View>
           </Card>
           <SectionHeader title={t('tabs.map')} />
           <Card>

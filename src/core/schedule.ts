@@ -117,3 +117,14 @@ export function lastTrainFrom(net: Network, stationId: string, direction: Direct
   const terminal = direction === 'southbound' ? net.stations[0].id : net.stations[net.stations.length - 1].id;
   return formatHm(parseHm(dt.day[direction].last) + estimateRideMinutes(net, terminal, stationId));
 }
+
+/** Estimated minutes between trains right now, or null outside service hours. */
+export function currentHeadway(net: Network, now: Date): number | null {
+  const clock = dhakaClock(now);
+  const dt = dayTypeFor(net, clock.dayOfWeek);
+  if (!dt) return null;
+  for (const band of dt.day.headways) {
+    if (clock.minutes >= parseHm(band.from) && clock.minutes < parseHm(band.to)) return band.minutes;
+  }
+  return null;
+}

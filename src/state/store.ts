@@ -26,6 +26,22 @@ export interface SavedCard {
   lowBalanceThresholdBdt: number;
 }
 
+export type ProductId = 'sjt' | 'mrt-pass' | 'rapid-pass';
+
+export interface ActiveTrip {
+  fromId: string;
+  toId: string;
+  startedAt: string;
+  departureMinutes: number;
+  product: ProductId;
+}
+
+export interface CommuteRoute {
+  fromId: string;
+  toId: string;
+  label: 'office' | 'home' | 'university' | 'other';
+}
+
 export interface NotificationPrefs {
   alerts: boolean;
   lowBalance: boolean;
@@ -45,6 +61,11 @@ interface State {
   trips: TripRecord[];
   fareFrom: string | null;
   fareTo: string | null;
+  /** Metro Passport: stationId → ISO date of the first stamp. Stored on this phone only. */
+  stamps: Record<string, string>;
+  activeTrip: ActiveTrip | null;
+  commute: CommuteRoute | null;
+  defaultProduct: ProductId;
 
   setLang(l: Lang): void;
   setTheme(t: ThemePref): void;
@@ -59,6 +80,11 @@ interface State {
   updateCard(idm: string, patch: Partial<SavedCard>): void;
   removeCard(idm: string): void;
   logTrip(t: TripRecord): void;
+  addStamps(ids: string[]): void;
+  startTrip(t: ActiveTrip): void;
+  endTrip(): void;
+  setCommute(c: CommuteRoute | null): void;
+  setDefaultProduct(p: ProductId): void;
   wipeAll(): void;
 }
 
@@ -74,6 +100,10 @@ const initial = {
   trips: [] as TripRecord[],
   fareFrom: null as string | null,
   fareTo: null as string | null,
+  stamps: {} as Record<string, string>,
+  activeTrip: null as ActiveTrip | null,
+  commute: null as CommuteRoute | null,
+  defaultProduct: 'rapid-pass' as ProductId,
 };
 
 export const useStore = create<State>()(
@@ -113,6 +143,16 @@ export const useStore = create<State>()(
         if (!get().historyOptIn) return; // history is strictly opt-in
         set({ trips: [t, ...get().trips].slice(0, 1000) });
       },
+      addStamps: (ids) => {
+        const now = new Date().toISOString();
+        const next = { ...get().stamps };
+        for (const id of ids) if (!next[id]) next[id] = now;
+        set({ stamps: next });
+      },
+      startTrip: (activeTrip) => set({ activeTrip }),
+      endTrip: () => set({ activeTrip: null }),
+      setCommute: (commute) => set({ commute }),
+      setDefaultProduct: (defaultProduct) => set({ defaultProduct }),
       wipeAll: () => set({ ...initial }),
     }),
     {

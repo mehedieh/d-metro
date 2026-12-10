@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import { useApp } from '@/state/app';
@@ -108,7 +108,10 @@ function PlanCard({ plan, destination, onTrack }: { plan: JourneyPlan; destinati
         <LegLine leg={shownEgress} title={t('journey.egressFrom', { name: loc(plan.alighting.name) })} />
         {shownEgress.routed ? <Text variant="micro" tone="faint">OSRM · © OpenStreetMap</Text> : null}
         <Notice>{t('station.exitsUnknown')}</Notice>
-        <Button label={t('journey.trackJourney')} icon="locate" onPress={onTrack} />
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button style={{ flex: 1 }} label={t('route.title')} icon="list-outline" variant="secondary" onPress={() => router.push({ pathname: '/route', params: { from: plan.boarding.id, to: plan.alighting.id } })} />
+          <Button style={{ flex: 1 }} label={t('journey.trackJourney')} icon="locate" onPress={onTrack} />
+        </View>
       </Card>
       <View style={{ marginTop: spacing.md }}>
         <CityMap

@@ -321,3 +321,18 @@ test('bundled places snapshot is re-measured from the station and cut to the rad
   assert.ok(near[0].walkMinutes >= 1);
   assert.equal(placesFromSnapshot(snap, 'farmgate', net.byId.get('farmgate')!, 1500).length, 0);
 });
+
+test('trip timeline, impact and passport', async () => {
+  const { tripTimeline, tripImpact, passportProgress, newStampsForTrip } = await import('../trip.ts');
+  const tl = tripTimeline(net, 'mirpur-10', 'motijheel', 8 * 60 + 15);
+  assert.equal(tl.length, 11);
+  assert.equal(tl[0].time, '08:15');
+  assert.ok(tl[0].isOrigin && tl.at(-1)!.isDestination);
+  for (let i = 1; i < tl.length; i++) assert.ok(tl[i].minutes > tl[i - 1].minutes);
+  const imp = tripImpact(net, 'mirpur-10', 'motijheel', 'rapid-pass');
+  assert.equal(imp.fareBdt, 54); // 60 × 0.9
+  assert.equal(imp.savedWithCardBdt, 6);
+  assert.ok(imp.roadMinutes > imp.rideMinutes && imp.minutesSaved > 0);
+  assert.deepEqual(newStampsForTrip({ 'mirpur-10': '2026-12-01' }, 'mirpur-10', 'motijheel'), ['motijheel']);
+  assert.deepEqual(passportProgress(net, { 'mirpur-10': 'x', motijheel: 'y', kamalapur: 'z' }), { stamped: 2, total: 16, complete: false });
+});

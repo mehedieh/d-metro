@@ -10,3 +10,4 @@ export * from './tracking.ts';
 export * from './places.ts';
 export * from './stats.ts';
 export * from './format.ts';
+export * from './trip.ts';
