@@ -70,4 +70,4 @@ jobs:
       - name: Apply migrations, seed, run RLS tests
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-        run: scripts/test-db.sh
+        run: bash scripts/test-db.sh
