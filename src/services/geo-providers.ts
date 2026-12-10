@@ -1,5 +1,5 @@
 import { config, fetchJson } from './config';
-import { buildOverpassQuery, estimateWalk, parseOverpass, placesFromSnapshot, type LatLon, type Place, type PlaceCategory, type PlacesSnapshot } from '@/core';
+import { buildOverpassQuery, corridorPlacesNear, estimateWalk, inCorridor, parseOverpass, type CorridorPlaces, type LatLon, type Place, type PlaceCategory } from '@/core';
 import bundledPlacesJson from '../../data/places.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -82,15 +82,14 @@ export function fallbackWalk(from: LatLon, to: LatLon) {
   return estimateWalk(from, to);
 }
 
-// ---------- Overpass (OpenStreetMap POIs): mirrors raced in parallel, device cache, bundled snapshot ----------
-const PLACES_TTL_MS = 7 * 24 * 3600 * 1000;
-const bundledPlaces = bundledPlacesJson as unknown as PlacesSnapshot;
+// ---------- Places: instant from the bundled corridor list, refreshed live from Overpass ----------
+const corridor = bundledPlacesJson as unknown as CorridorPlaces;
+const LIVE_TTL_MS = 3 * 24 * 3600 * 1000;
 
-export type PlacesSource = 'live' | 'cache' | 'bundled';
-export interface PlacesResult {
-  places: Place[];
-  source: PlacesSource;
-  fetchedAt: string | null;
+/** Instant results (no network): the OSM places shipped inside the APK. */
+export function instantPlaces(center: LatLon, radiusM: number): { places: Place[]; generatedAt: string | null; covered: boolean } {
+  const covered = inCorridor(corridor, center, Math.min(radiusM, 3000));
+  return { places: corridorPlacesNear(corridor, center, radiusM), generatedAt: corridor.generatedAt, covered: corridor.items.length > 0 && covered };
 }
 
 /** Resolves with the first mirror that answers; rejects only if every mirror fails. */
@@ -108,40 +107,31 @@ function firstSuccessful<T>(tasks: Promise<T>[]): Promise<T> {
   });
 }
 
-export async function placesAround(stationId: string, center: LatLon, radiusM: number, opts: { forceLive?: boolean } = {}): Promise<PlacesResult> {
-  const key = `dmetro-places:${stationId}:${radiusM}`;
+/** Live results from OpenStreetMap, cached on the device for a few days. */
+export async function livePlaces(center: LatLon, radiusM: number): Promise<{ places: Place[]; fetchedAt: string }> {
+  const key = `dmetro-live-places:${center.lat.toFixed(3)},${center.lon.toFixed(3)}:${radiusM}`;
   const cachedRaw = await AsyncStorage.getItem(key).catch(() => null);
-  const cached = cachedRaw ? (JSON.parse(cachedRaw) as { at: number; places: Place[] }) : null;
-  if (cached && !opts.forceLive && Date.now() - cached.at < PLACES_TTL_MS) {
-    return { places: cached.places, source: 'cache', fetchedAt: new Date(cached.at).toISOString() };
+  if (cachedRaw) {
+    const cached = JSON.parse(cachedRaw) as { at: number; places: Place[] };
+    if (Date.now() - cached.at < LIVE_TTL_MS) return { places: cached.places, fetchedAt: new Date(cached.at).toISOString() };
   }
   const body = `data=${encodeURIComponent(buildOverpassQuery(center, radiusM))}`;
-  try {
-    const json = await firstSuccessful(
-      config.overpassEndpoints.map((endpoint) =>
-        fetchJson<{ elements: never[] }>(endpoint, {
-          method: 'POST',
-          body,
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          timeoutMs: 30000,
-        }),
-      ),
-    );
-    const places = parseOverpass(json, center);
-    await AsyncStorage.setItem(key, JSON.stringify({ at: Date.now(), places })).catch(() => undefined);
-    return { places, source: 'live', fetchedAt: new Date().toISOString() };
-  } catch (e) {
-    if (cached) return { places: cached.places, source: 'cache', fetchedAt: new Date(cached.at).toISOString() };
-    const snap = placesFromSnapshot(bundledPlaces, stationId, center, radiusM);
-    if (snap.length) return { places: snap, source: 'bundled', fetchedAt: bundledPlaces.generatedAt };
-    throw e;
-  }
+  const json = await firstSuccessful(
+    config.overpassEndpoints.map((endpoint) =>
+      fetchJson<{ elements: never[] }>(endpoint, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeoutMs: 25000 }),
+    ),
+  );
+  const places = parseOverpass(json, center);
+  await AsyncStorage.setItem(key, JSON.stringify({ at: Date.now(), places })).catch(() => undefined);
+  return { places, fetchedAt: new Date().toISOString() };
 }
 
-/** @deprecated kept for the provider interface; prefer placesAround(). */
+/** Kept for the PlacesProvider interface. */
 export const overpassPlaces: PlacesProvider = {
   async around(center, radiusM) {
-    return (await placesAround(`${center.lat.toFixed(4)},${center.lon.toFixed(4)}`, center, radiusM)).places;
+    const instant = instantPlaces(center, radiusM);
+    if (instant.places.length) return instant.places;
+    return (await livePlaces(center, radiusM)).places;
   },
 };
 

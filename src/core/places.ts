@@ -152,3 +152,67 @@ export function placesFromSnapshot(snapshot: PlacesSnapshot, stationId: string, 
     .filter((p) => p.meters <= radiusM)
     .sort((a, b) => a.meters - b.meters);
 }
+
+// ---------- Corridor dataset: every categorised OSM place along MRT-6, bundled in the APK ----------
+// Compact rows keep the file small: [osmId, name, nameBn, categoryIndex, subtype, lat, lon, openingHours]
+export type CorridorRow = [string, string, string, number, string, number, number, string];
+
+export interface CorridorPlaces {
+  generatedAt: string | null;
+  /** [west, south, east, north] */
+  bbox: [number, number, number, number];
+  categories: PlaceCategory[];
+  items: CorridorRow[];
+}
+
+export function inCorridor(c: CorridorPlaces, p: LatLon, marginM = 0): boolean {
+  const dLat = marginM / 111_000;
+  const dLon = marginM / (111_000 * Math.cos((p.lat * Math.PI) / 180));
+  const [w, s, e, n] = c.bbox;
+  return p.lat >= s + dLat && p.lat <= n - dLat && p.lon >= w + dLon && p.lon <= e - dLon;
+}
+
+/** Instant, offline lookup of places within `radiusM` of any point inside the corridor. */
+export function corridorPlacesNear(c: CorridorPlaces, center: LatLon, radiusM: number, limit = 400): Place[] {
+  const dLat = radiusM / 111_000;
+  const dLon = radiusM / (111_000 * Math.cos((center.lat * Math.PI) / 180));
+  const out: Place[] = [];
+  for (const [id, name, nameBn, cat, subtype, lat, lon, hours] of c.items) {
+    if (Math.abs(lat - center.lat) > dLat || Math.abs(lon - center.lon) > dLon) continue; // cheap box pre-filter
+    const p = { lat, lon };
+    const meters = Math.round(haversineM(center, p));
+    if (meters > radiusM) continue;
+    out.push({
+      id,
+      name,
+      nameBn: nameBn || undefined,
+      category: c.categories[cat],
+      subtype,
+      lat,
+      lon,
+      openingHours: hours || undefined,
+      meters,
+      walkMinutes: estimateWalk(center, p).minutes,
+      source: 'openstreetmap',
+    });
+  }
+  return out.sort((a, b) => a.meters - b.meters).slice(0, limit);
+}
+
+export function toCorridorRow(p: Place, categories: PlaceCategory[]): CorridorRow {
+  return [p.id, p.name, p.nameBn ?? '', categories.indexOf(p.category), p.subtype, Math.round(p.lat * 1e5) / 1e5, Math.round(p.lon * 1e5) / 1e5, p.openingHours ?? ''];
+}
+
+/** Overpass query for one bounding box tile. */
+export function buildOverpassBboxQuery(bbox: [number, number, number, number]): string {
+  const [w, s, e, n] = bbox;
+  const byKey = new Map<string, Set<string>>();
+  for (const r of OSM_CATEGORY_RULES) {
+    const set = byKey.get(r.key) ?? new Set<string>();
+    r.values.forEach((v) => set.add(v));
+    byKey.set(r.key, set);
+  }
+  const box = `(${s},${w},${n},${e})`;
+  const parts = [...byKey].map(([key, values]) => `nwr["${key}"~"^(${[...values].join('|')})$"]["name"]${box};`);
+  return `[out:json][timeout:90];(${parts.join('')});out center tags qt;`;
+}
