@@ -91,7 +91,11 @@ runs:
 
     - name: Bundle nearby places from OpenStreetMap (best effort)
       shell: bash
-      run: npm run fetch:places || echo "::warning::Could not refresh bundled places; using the committed data/places.json."
+      run: |
+        # Skip if the committed list is fresh (refresh-places.yml updates it weekly) — saves ~9 minutes.
+        AGE_DAYS=$(node -e "const g=require('./data/places.json').generatedAt; console.log(g ? Math.floor((Date.now()-Date.parse(g))/864e5) : 999)")
+        if [ "$AGE_DAYS" -le 8 ]; then echo "Bundled places are $AGE_DAYS day(s) old — keeping them."; exit 0; fi
+        npm run fetch:places || echo "::warning::Could not refresh bundled places; using the committed data/places.json."
 
     - name: Generate native Android project
       shell: bash

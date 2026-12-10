@@ -50,6 +50,7 @@ function ThemedStack() {
         <Stack.Screen name="trip-done" options={{ animation: 'fade_from_bottom', gestureEnabled: false }} />
         <Stack.Screen name="passport" />
         <Stack.Screen name="safety" />
+        <Stack.Screen name="support" />
       </Stack>
     </>
   );

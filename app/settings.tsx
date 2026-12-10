@@ -109,6 +109,7 @@ export default function SettingsScreen() {
 
       <SectionHeader title={t('settings.about')} />
       <Card>
+        <Row icon="cafe-outline" iconColor="#E2136E" iconBg="#FCE4EF" title={t('support.entry')} subtitle={t('support.entryBody')} onPress={() => router.push('/support')} />
         <Row icon="information-circle-outline" title={t('about.title')} onPress={() => router.push('/about')} />
         <Row icon="book-outline" title={t('info.title')} onPress={() => router.push('/info')} />
       </Card>

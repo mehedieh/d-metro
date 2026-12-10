@@ -56,6 +56,21 @@ export default function GuideScreen() {
         ))}
       </View>
 
+      <Card onPress={() => router.push('/support')} style={{ marginTop: spacing.md }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#E2136E', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="cafe" size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">{t('support.entry')}</Text>
+            <Text variant="caption" tone="muted">
+              {t('support.entryBody')} · bKash
+            </Text>
+          </View>
+          <Icon name="chevron-forward" size={18} color={colors.textFaint} />
+        </View>
+      </Card>
+
       <SectionHeader title={t('guide.passport')} />
       <Card onPress={() => router.push('/passport')}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
