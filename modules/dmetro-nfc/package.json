@@ -1,0 +1,7 @@
+{
+  "name": "dmetro-nfc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read-only FeliCa reader for Dhaka MRT Pass / Rapid Pass (local Expo module).",
+  "main": "index.ts"
+}
