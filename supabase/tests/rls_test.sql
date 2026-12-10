@@ -7,7 +7,7 @@ insert into public.service_alerts(title_en,title_bn,body_en,body_bn,severity,sou
 set role anon;
 select 'anon reads stations', count(*) from public.stations;
 select 'anon sees published alerts only', count(*) from public.active_service_alerts;
-do $$ begin insert into public.stations(id,line_id,code,seq,status,location) values ('x','mrt6','X',99,'planned','p'); raise exception 'anon insert should fail'; exception when insufficient_privilege then raise notice 'OK anon insert blocked'; end $$;
+do $$ begin insert into public.stations(id,line_id,code,seq,status,location) values ('x','mrt6','X',99,'planned','SRID=4326;POINT(90.4 23.8)'); raise exception 'anon insert should fail'; exception when insufficient_privilege then raise notice 'OK anon insert blocked'; end $$;
 reset role;
 
 set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
